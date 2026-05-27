@@ -9,10 +9,10 @@
 | 选项 | 决定 |
 |------|------|
 | 框架 | Next.js (App Router) + TypeScript |
-| 合约交互 | wagmi v2 + viem |
+| 合约交互 | ethers.js v6 |
 | 样式 | Tailwind CSS |
 | 组件库 | shadcn/ui（基于 Radix） |
-| 状态管理 | TanStack Query（wagmi 内置） |
+| 状态管理 | React Context + useReducer |
 
 ## 页面结构
 
@@ -64,11 +64,11 @@
 
 | Hook | 合约调用 | 说明 |
 |------|----------|------|
-| `usePoolList()` | `poolLength()` + 遍历 `getPool(i)` | 全量池子数据，TanStack Query 缓存 |
-| `useUserStake(poolId)` | `stakingBalance` + `pendingReward` + `withdrawAmount` | 用户在指定池子的状态 |
-| `usePandaBalance()` | PandaCoin `balanceOf` | 用户 PandaCoin 余额 |
-| `useTokenMeta(tokenAddress)` | ERC20 `symbol` + `decimals` | 质押代币的元数据 |
-| `useBlockTime(blocks)` | 最近区块 timestamp | 区块数估算为时间 |
+| `usePoolList(provider, signer)` | `poolLength()` + 遍历 `getPool(i)` | 全量池子数据，通过 ethers Contract 实例读取 |
+| `useUserStake(poolId, address, provider)` | `stakingBalance` + `pendingReward` + `withdrawAmount` | 用户在指定池子的状态 |
+| `usePandaBalance(address, provider)` | PandaCoin `balanceOf` | 用户 PandaCoin 余额 |
+| `useTokenMeta(tokenAddress, provider)` | ERC20 `symbol` + `decimals` | 质押代币的元数据 |
+| `useBlockTime(blocks, provider)` | 最近区块 timestamp | 区块数估算为时间 |
 
 ### 数值格式化
 
@@ -78,16 +78,24 @@
 
 ## 钱包与多链
 
-### wagmi 配置
+### ethers.js 钱包连接
+
+使用 ethers.js `BrowserProvider` 直接与 `window.ethereum` 交互：
 
 ```ts
-// 支持 chains: [mainnet, sepolia, ...]
-// 每个 chain 配置对应的合约地址
-// 通过 useChainId + useAccount 获取当前连接信息
+// 连接钱包
+const provider = new ethers.BrowserProvider(window.ethereum);
+const signer = await provider.getSigner();
+const chainId = (await provider.getNetwork()).chainId;
+
+// 监听账户/链切换
+window.ethereum.on('accountsChanged', handleAccountsChanged);
+window.ethereum.on('chainChanged', handleChainChanged);
 ```
 
+- 用 React Context 全局存储 `provider`、`signer`、`chainId`、`address`
 - Header 右侧：Chain 下拉切换 + 钱包连接按钮
-- 切换链时自动刷新合约数据（TanStack Query 按 chainId 做 cache key）
+- 切换链时重新创建 provider 实例，自动触发 hooks 刷新
 
 ### 合约地址配置
 
@@ -117,7 +125,7 @@ const CONTRACT_ADDRESSES: Record<number, {
 panda-stake-frontend/
 ├── src/
 │   ├── app/
-│   │   ├── layout.tsx           # wagmi + query + theme providers
+│   │   ├── layout.tsx           # wallet context + theme provider
 │   │   ├── page.tsx              # 质押页面（默认路由）
 │   │   ├── admin/
 │   │   │   └── page.tsx          # 管理页面
@@ -144,7 +152,7 @@ panda-stake-frontend/
 │   │   ├── abi.ts                # PandaCoinStake + PandaCoin + ERC20 ABI
 │   │   └── addresses.ts          # 多链合约地址映射
 │   ├── lib/
-│   │   ├── wagmi.ts              # wagmi config
+│   │   ├── ethers.ts             # provider/signer context + chain config
 │   │   └── format.ts             # formatEther / block-time helpers
 │   └── types/
 │       └── pool.ts               # Pool, UserState 类型定义
@@ -152,7 +160,7 @@ panda-stake-frontend/
 
 ## 测试策略
 
-1. 单组件测试：每个 hook 用 mock wagmi provider 测试数据转换
+1. 单组件测试：每个 hook 用 mock ethers provider 测试数据转换
 2. 集成测试：完整质押→Claim→Unstake→Withdraw 流程在 Anvil 本地链上验证
 3. 多链测试：切换链后验证合约地址和 RPC 切换正确
 4. 管理面板测试：创建池子、修改参数、暂停/恢复
