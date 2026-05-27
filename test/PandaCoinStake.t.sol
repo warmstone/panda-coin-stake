@@ -38,18 +38,38 @@ contract PandaCoinStakeTest is Test {
         // 授权 operator
         stake.grantRole(stake.OPERATOR_ROLE(), operator);
         vm.startPrank(operator);
+
+        // 创建 pool 0 (ETH) 和 pool 1 (ERC20)
+        stake.createPool(address(0), REWARD_RATE, LOCK_BLOCKS, block.number, block.number + 10000);
+        stake.createPool(address(pandaCoin), REWARD_RATE, LOCK_BLOCKS, block.number, block.number + 10000);
     }
 }
 
 contract PoolManagementTest is PandaCoinStakeTest {
-    function test_CreatePool() public {
-        stake.createPool(address(pandaCoin), REWARD_RATE, LOCK_BLOCKS, block.number, block.number + 10000);
-
+    function test_CreatePool_ETH() public {
         PandaCoinStake.Pool memory pool = stake.getPool(0);
+        assertEq(pool.stTokenAddress, address(0));
+        assertEq(pool.rewardRate, REWARD_RATE);
+        assertEq(pool.lockBlocks, LOCK_BLOCKS);
+        assertTrue(pool.exists);
+    }
+
+    function test_CreatePool_ERC20() public {
+        PandaCoinStake.Pool memory pool = stake.getPool(1);
         assertEq(pool.stTokenAddress, address(pandaCoin));
         assertEq(pool.rewardRate, REWARD_RATE);
         assertEq(pool.lockBlocks, LOCK_BLOCKS);
         assertTrue(pool.exists);
+    }
+
+    function test_CreatePool_NewPool() public {
+        stake.createPool(address(pandaCoin), REWARD_RATE * 2, LOCK_BLOCKS * 2, block.number, block.number + 20000);
+
+        PandaCoinStake.Pool memory pool = stake.getPool(2);
+        assertEq(pool.stTokenAddress, address(pandaCoin));
+        assertEq(pool.rewardRate, REWARD_RATE * 2);
+        assertTrue(pool.exists);
+        assertEq(stake.poolLength(), 3);
     }
 
     function test_CreatePool_RevertIfNotOperator() public {
@@ -63,12 +83,16 @@ contract PoolManagementTest is PandaCoinStakeTest {
         vm.expectRevert("startBlock must be before endBlock");
         stake.createPool(address(pandaCoin), REWARD_RATE, LOCK_BLOCKS, 100, 50);
     }
+
+    function test_CreatePool_RevertETHNotPool0() public {
+        vm.expectRevert("ETH pool only allowed for poolId=0");
+        stake.createPool(address(0), REWARD_RATE, LOCK_BLOCKS, block.number, block.number + 10000);
+    }
 }
 
 contract StakeTest is PandaCoinStakeTest {
     function setUp() public override {
         super.setUp();
-        stake.createPool(address(pandaCoin), REWARD_RATE, LOCK_BLOCKS, block.number, block.number + 10000);
         vm.stopPrank();
     }
 
@@ -76,50 +100,49 @@ contract StakeTest is PandaCoinStakeTest {
         vm.prank(alice);
         pandaCoin.approve(address(stake), 100 ether);
         vm.prank(alice);
-        stake.stake(0, 100 ether);
+        stake.stake(1, 100 ether);
 
-        assertEq(stake.stakingBalance(0, alice), 100 ether);
+        assertEq(stake.stakingBalance(1, alice), 100 ether);
 
-        PandaCoinStake.Pool memory pool = stake.getPool(0);
+        PandaCoinStake.Pool memory pool = stake.getPool(1);
         assertEq(pool.stTokenAmount, 100 ether);
     }
 
     function test_Stake_RevertIfNoApprove() public {
         vm.prank(alice);
         vm.expectRevert();
-        stake.stake(0, 100 ether);
+        stake.stake(1, 100 ether);
     }
 
     function test_Stake_RevertIfPaused() public {
         vm.startPrank(operator);
-        stake.pausePool(0);
+        stake.pausePool(1);
         vm.stopPrank();
 
         vm.prank(alice);
         vm.expectRevert();
-        stake.stake(0, 100 ether);
+        stake.stake(1, 100 ether);
     }
 }
 
 contract UnstakeTest is PandaCoinStakeTest {
     function setUp() public override {
         super.setUp();
-        stake.createPool(address(pandaCoin), REWARD_RATE, LOCK_BLOCKS, block.number, block.number + 10000);
         vm.stopPrank();
 
         vm.prank(alice);
         pandaCoin.approve(address(stake), 100 ether);
         vm.prank(alice);
-        stake.stake(0, 100 ether);
+        stake.stake(1, 100 ether);
     }
 
     function test_Unstake_CreatesRequest() public {
         vm.prank(alice);
-        stake.unstake(0, 50 ether);
+        stake.unstake(1, 50 ether);
 
-        assertEq(stake.stakingBalance(0, alice), 50 ether);
+        assertEq(stake.stakingBalance(1, alice), 50 ether);
 
-        (uint256 locked, uint256 withdrawable) = stake.withdrawAmount(0, alice);
+        (uint256 locked, uint256 withdrawable) = stake.withdrawAmount(1, alice);
         assertEq(locked, 50 ether);
         assertEq(withdrawable, 0);
     }
@@ -127,28 +150,27 @@ contract UnstakeTest is PandaCoinStakeTest {
     function test_Unstake_RevertExceedsBalance() public {
         vm.prank(alice);
         vm.expectRevert("insufficient stake");
-        stake.unstake(0, 200 ether);
+        stake.unstake(1, 200 ether);
     }
 }
 
 contract WithdrawTest is PandaCoinStakeTest {
     function setUp() public override {
         super.setUp();
-        stake.createPool(address(pandaCoin), REWARD_RATE, LOCK_BLOCKS, block.number, block.number + 10000);
         vm.stopPrank();
 
         vm.prank(alice);
         pandaCoin.approve(address(stake), 100 ether);
         vm.prank(alice);
-        stake.stake(0, 100 ether);
+        stake.stake(1, 100 ether);
         vm.prank(alice);
-        stake.unstake(0, 50 ether);
+        stake.unstake(1, 50 ether);
     }
 
     function test_Withdraw_RevertBeforeUnlock() public {
         vm.prank(alice);
         vm.expectRevert("no matured unstake requests");
-        stake.withdraw(0);
+        stake.withdraw(1);
     }
 
     function test_Withdraw_AfterUnlock() public {
@@ -156,7 +178,7 @@ contract WithdrawTest is PandaCoinStakeTest {
 
         uint256 balanceBefore = pandaCoin.balanceOf(alice);
         vm.prank(alice);
-        stake.withdraw(0);
+        stake.withdraw(1);
 
         assertEq(pandaCoin.balanceOf(alice), balanceBefore + 50 ether);
     }
@@ -165,20 +187,19 @@ contract WithdrawTest is PandaCoinStakeTest {
 contract RewardTest is PandaCoinStakeTest {
     function setUp() public override {
         super.setUp();
-        stake.createPool(address(pandaCoin), REWARD_RATE, 50, block.number, block.number + 10000);
         vm.stopPrank();
 
         vm.prank(alice);
         pandaCoin.approve(address(stake), 100 ether);
         vm.prank(alice);
-        stake.stake(0, 100 ether);
+        stake.stake(1, 100 ether);
     }
 
     function test_PendingReward_Accumulates() public {
         vm.roll(block.number + 10);
 
         uint256 expected = 100 ether * 10 * REWARD_RATE / 1 ether;
-        uint256 actual = stake.pendingReward(0, alice);
+        uint256 actual = stake.pendingReward(1, alice);
         assertApproxEqRel(actual, expected, 1e16);
     }
 
@@ -188,7 +209,7 @@ contract RewardTest is PandaCoinStakeTest {
         uint256 totalSupplyBefore = pandaCoin.totalSupply();
 
         vm.prank(alice);
-        stake.claim(0);
+        stake.claim(1);
 
         uint256 expected = 100 ether * 10 * REWARD_RATE / 1 ether;
         // Alice 质押了 100 ether，余额只剩 900 ether，claim 后 = 900 + reward
@@ -200,19 +221,17 @@ contract RewardTest is PandaCoinStakeTest {
 contract PauseTest is PandaCoinStakeTest {
     function setUp() public override {
         super.setUp();
-        stake.createPool(address(pandaCoin), REWARD_RATE, LOCK_BLOCKS, block.number, block.number + 10000);
         vm.stopPrank();
     }
 
     function test_GlobalPause_BlocksStake() public {
-        // DEFAULT_ADMIN_ROLE 在 initialize 时给了测试合约本身
         stake.globalPause();
 
         vm.prank(alice);
         pandaCoin.approve(address(stake), 100 ether);
         vm.prank(alice);
         vm.expectRevert();
-        stake.stake(0, 100 ether);
+        stake.stake(1, 100 ether);
     }
 
     function test_GlobalUnpause_RestoresStake() public {
@@ -222,8 +241,94 @@ contract PauseTest is PandaCoinStakeTest {
         vm.prank(alice);
         pandaCoin.approve(address(stake), 100 ether);
         vm.prank(alice);
-        stake.stake(0, 100 ether);
+        stake.stake(1, 100 ether);
 
-        assertEq(stake.stakingBalance(0, alice), 100 ether);
+        assertEq(stake.stakingBalance(1, alice), 100 ether);
+    }
+}
+
+contract StakeETHTest is PandaCoinStakeTest {
+    function setUp() public override {
+        super.setUp();
+        vm.stopPrank();
+    }
+
+    function test_StakeETH() public {
+        hoax(alice, 1 ether);
+        stake.stakeETH{value: 1 ether}();
+
+        assertEq(stake.stakingBalance(0, alice), 1 ether);
+
+        PandaCoinStake.Pool memory pool = stake.getPool(0);
+        assertEq(pool.stTokenAmount, 1 ether);
+    }
+
+    function test_StakeETH_RevertIfZeroAmount() public {
+        hoax(alice, 0);
+        vm.expectRevert("amount must be > 0");
+        stake.stakeETH{value: 0}();
+    }
+
+    function test_Stake_RevertIfUseStakeOnETHPool() public {
+        vm.prank(alice);
+        vm.expectRevert("use stakeETH() for ETH pool");
+        stake.stake(0, 1 ether);
+    }
+}
+
+contract UnstakeRequestCapTest is PandaCoinStakeTest {
+    function setUp() public override {
+        super.setUp();
+        vm.stopPrank();
+
+        vm.prank(alice);
+        pandaCoin.approve(address(stake), 1000 ether);
+        vm.prank(alice);
+        stake.stake(1, 1000 ether);
+    }
+
+    function test_Unstake_RevertIfTooManyRequests() public {
+        uint256 max = stake.MAX_UNSTAKE_REQUESTS();
+        for (uint256 i = 0; i < max; i++) {
+            vm.prank(alice);
+            stake.unstake(1, 1 ether);
+        }
+
+        vm.prank(alice);
+        vm.expectRevert("too many unstake requests");
+        stake.unstake(1, 1 ether);
+    }
+}
+
+contract SetPoolBlocksTest is PandaCoinStakeTest {
+    function setUp() public override {
+        super.setUp();
+        vm.stopPrank();
+
+        // Pool 1 is ERC20 (pandaCoin). Add a staker to make it active.
+        vm.prank(alice);
+        pandaCoin.approve(address(stake), 100 ether);
+        vm.prank(alice);
+        stake.stake(1, 100 ether);
+    }
+
+    function test_SetPoolBlocks_RevertStartBlockFutureForActivePool() public {
+        vm.startPrank(operator);
+        vm.expectRevert("cannot push startBlock to future for active pool");
+        stake.setPoolBlocks(1, block.number + 100, block.number + 200);
+        vm.stopPrank();
+    }
+
+    function test_SetPoolBlocks_StartBlockCurrentForActivePool() public {
+        vm.startPrank(operator);
+        stake.setPoolBlocks(1, block.number, block.number + 200);
+        vm.stopPrank();
+    }
+
+    function test_SetPoolBlocks_StartBlockFutureForEmptyPool() public {
+        // Pool 0 (ETH) has no stakers (stTokenAmount == 0), so startBlock can be set to future
+        vm.startPrank(operator);
+        stake.setPoolBlocks(0, block.number + 100, block.number + 200);
+        vm.stopPrank();
     }
 }

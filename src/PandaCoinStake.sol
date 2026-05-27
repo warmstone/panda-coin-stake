@@ -70,6 +70,8 @@ contract PandaCoinStake is Initializable, AccessControlUpgradeable, UUPSUpgradea
     //         角色常量
     // ============================
 
+    uint256 public constant MAX_UNSTAKE_REQUESTS = 20;
+
     // 池子管理：创建池子、设置 rewardRate/lockBlocks/起止区块、池子暂停
     bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
     // UUPS 合约升级
@@ -129,7 +131,11 @@ contract PandaCoinStake is Initializable, AccessControlUpgradeable, UUPSUpgradea
         external
         onlyRole(OPERATOR_ROLE)
     {
-        require(stToken != address(0) || _s().poolCount == 0, "ETH pool must be poolId=0");
+        if (_s().poolCount == 0) {
+            require(stToken == address(0), "pool 0 must be ETH");
+        } else {
+            require(stToken != address(0), "ETH pool only allowed for poolId=0");
+        }
         require(block.number < endBlock, "endBlock must be after current block");
         require(startBlock < endBlock, "startBlock must be before endBlock");
 
@@ -176,6 +182,9 @@ contract PandaCoinStake is Initializable, AccessControlUpgradeable, UUPSUpgradea
         Pool storage pool = _s().pools[poolId];
         require(pool.exists, "pool not found");
         require(startBlock < endBlock, "startBlock must be before endBlock");
+        require(
+            pool.stTokenAmount == 0 || startBlock <= block.number, "cannot push startBlock to future for active pool"
+        );
         _updatePool(poolId);
         pool.startBlock = startBlock;
         pool.endBlock = endBlock;
@@ -241,6 +250,7 @@ contract PandaCoinStake is Initializable, AccessControlUpgradeable, UUPSUpgradea
         _updateUser(poolId, msg.sender);
 
         User storage user = $.users[poolId][msg.sender];
+        require(user.requests.length < MAX_UNSTAKE_REQUESTS, "too many unstake requests");
         require(user.stAmount >= amount, "insufficient stake");
 
         uint256 unlockBlock = block.number + pool.lockBlocks;
@@ -313,7 +323,10 @@ contract PandaCoinStake is Initializable, AccessControlUpgradeable, UUPSUpgradea
             require(pool.stTokenAddress == address(0), "pool does not accept ETH");
         } else {
             require(pool.stTokenAddress != address(0), "use stakeETH() for ETH pool");
+            uint256 balanceBefore = IERC20(pool.stTokenAddress).balanceOf(address(this));
             IERC20(pool.stTokenAddress).safeTransferFrom(msg.sender, address(this), amount);
+            amount = IERC20(pool.stTokenAddress).balanceOf(address(this)) - balanceBefore;
+            require(amount > 0, "zero amount received");
         }
 
         _updatePool(poolId);
