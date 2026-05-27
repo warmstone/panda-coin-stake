@@ -67,10 +67,14 @@ contract PandaCoinStake is Initializable, AccessControlUpgradeable, UUPSUpgradea
     }
 
     // ============================
-    //         角色常量
+    //           常量
     // ============================
 
     uint256 public constant MAX_UNSTAKE_REQUESTS = 20;
+
+    // ============================
+    //         角色常量
+    // ============================
 
     // 池子管理：创建池子、设置 rewardRate/lockBlocks/起止区块、池子暂停
     bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
@@ -246,12 +250,12 @@ contract PandaCoinStake is Initializable, AccessControlUpgradeable, UUPSUpgradea
         require(pool.exists, "pool not found");
         require(!pool.paused, "unstaking paused");
 
-        _updatePool(poolId);
-        _updateUser(poolId, msg.sender);
-
         User storage user = $.users[poolId][msg.sender];
         require(user.requests.length < MAX_UNSTAKE_REQUESTS, "too many unstake requests");
         require(user.stAmount >= amount, "insufficient stake");
+
+        _updatePool(poolId);
+        _updateUser(poolId, msg.sender);
 
         uint256 unlockBlock = block.number + pool.lockBlocks;
         user.requests.push(UnstakeRequest({amount: amount, unlockBlock: unlockBlock}));
@@ -325,8 +329,10 @@ contract PandaCoinStake is Initializable, AccessControlUpgradeable, UUPSUpgradea
             require(pool.stTokenAddress != address(0), "use stakeETH() for ETH pool");
             uint256 balanceBefore = IERC20(pool.stTokenAddress).balanceOf(address(this));
             IERC20(pool.stTokenAddress).safeTransferFrom(msg.sender, address(this), amount);
-            amount = IERC20(pool.stTokenAddress).balanceOf(address(this)) - balanceBefore;
-            require(amount > 0, "zero amount received");
+            require(
+                IERC20(pool.stTokenAddress).balanceOf(address(this)) - balanceBefore == amount,
+                "fee-on-transfer token not supported"
+            );
         }
 
         _updatePool(poolId);
