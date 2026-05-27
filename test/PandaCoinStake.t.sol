@@ -24,8 +24,7 @@ contract PandaCoinStakeTest is Test {
         // 通过 UUPS 代理部署质押合约
         PandaCoinStake impl = new PandaCoinStake();
         ERC1967Proxy proxy = new ERC1967Proxy(
-            address(impl),
-            abi.encodeCall(PandaCoinStake.initialize, IPandaCoinMint(address(pandaCoin)))
+            address(impl), abi.encodeCall(PandaCoinStake.initialize, IPandaCoinMint(address(pandaCoin)))
         );
         stake = PandaCoinStake(payable(address(proxy)));
 

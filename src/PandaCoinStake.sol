@@ -13,12 +13,7 @@ interface IPandaCoinMint {
     function mint(address to, uint256 amount) external;
 }
 
-contract PandaCoinStake is
-    Initializable,
-    AccessControlUpgradeable,
-    UUPSUpgradeable,
-    PausableUpgradeable
-{
+contract PandaCoinStake is Initializable, AccessControlUpgradeable, UUPSUpgradeable, PausableUpgradeable {
     using SafeERC20 for IERC20;
 
     // ============================
@@ -26,28 +21,28 @@ contract PandaCoinStake is
     // ============================
 
     struct Pool {
-        address stTokenAddress;      // 质押代币地址，address(0) 表示 ETH
-        uint256 rewardRate;          // 每质押代币、每区块的 PandaCoin 奖励（18 位精度）
-        uint256 lockBlocks;          // 解质押锁定期（区块数）
-        uint256 startBlock;          // 质押开始区块
-        uint256 endBlock;            // 质押结束区块（结束后不再累积奖励）
-        uint256 lastRewardBlock;     // 最近一次更新奖励的区块号
-        uint256 accPandaCoinPerST;   // 累计每质押代币的 PandaCoin 奖励（18 位精度）
-        uint256 stTokenAmount;       // 池子总质押量
-        bool exists;                 // 是否已创建
-        bool paused;                 // 池子级暂停（仅禁止 stake/unstake，不影响 withdraw）
+        address stTokenAddress; // 质押代币地址，address(0) 表示 ETH
+        uint256 rewardRate; // 每质押代币、每区块的 PandaCoin 奖励（18 位精度）
+        uint256 lockBlocks; // 解质押锁定期（区块数）
+        uint256 startBlock; // 质押开始区块
+        uint256 endBlock; // 质押结束区块（结束后不再累积奖励）
+        uint256 lastRewardBlock; // 最近一次更新奖励的区块号
+        uint256 accPandaCoinPerST; // 累计每质押代币的 PandaCoin 奖励（18 位精度）
+        uint256 stTokenAmount; // 池子总质押量
+        bool exists; // 是否已创建
+        bool paused; // 池子级暂停（仅禁止 stake/unstake，不影响 withdraw）
     }
 
     struct UnstakeRequest {
-        uint256 amount;              // 解质押数量
-        uint256 unlockBlock;         // 可提现区块号
+        uint256 amount; // 解质押数量
+        uint256 unlockBlock; // 可提现区块号
     }
 
     struct User {
-        uint256 stAmount;            // 当前质押数量
-        uint256 finishedPandaCoin;   // 已结算奖励（acc 模式扣减项）
-        uint256 pendingPandaCoin;    // 待领取的 PandaCoin
-        UnstakeRequest[] requests;   // 解质押请求队列（FIFO）
+        uint256 stAmount; // 当前质押数量
+        uint256 finishedPandaCoin; // 已结算奖励（acc 模式扣减项）
+        uint256 pendingPandaCoin; // 待领取的 PandaCoin
+        UnstakeRequest[] requests; // 解质押请求队列（FIFO）
     }
 
     // ============================
@@ -63,8 +58,7 @@ contract PandaCoinStake is
     }
 
     // keccak256(abi.encode(uint256(keccak256("pandacoin.stake")) - 1)) & ~bytes32(uint256(0xff))
-    bytes32 private constant STAKE_STORAGE =
-        0xcef72f29e615595218b639cd637f901835ed62a7b3efcaaff1c2af9477c3f100;
+    bytes32 private constant STAKE_STORAGE = 0xcef72f29e615595218b639cd637f901835ed62a7b3efcaaff1c2af9477c3f100;
 
     function _s() private pure returns (StakeStorage storage $) {
         assembly {
@@ -131,13 +125,10 @@ contract PandaCoinStake is
     // ============================
 
     /// @notice 创建新质押池
-    function createPool(
-        address stToken,
-        uint256 rewardRate,
-        uint256 lockBlocks,
-        uint256 startBlock,
-        uint256 endBlock
-    ) external onlyRole(OPERATOR_ROLE) {
+    function createPool(address stToken, uint256 rewardRate, uint256 lockBlocks, uint256 startBlock, uint256 endBlock)
+        external
+        onlyRole(OPERATOR_ROLE)
+    {
         require(stToken != address(0) || _s().poolCount == 0, "ETH pool must be poolId=0");
         require(block.number < endBlock, "endBlock must be after current block");
         require(startBlock < endBlock, "startBlock must be before endBlock");
@@ -275,7 +266,7 @@ contract PandaCoinStake is
         emit Withdraw(msg.sender, poolId, total);
 
         if (pool.stTokenAddress == address(0)) {
-            (bool ok, ) = payable(msg.sender).call{value: total}("");
+            (bool ok,) = payable(msg.sender).call{value: total}("");
             require(ok, "ETH transfer failed");
         } else {
             IERC20(pool.stTokenAddress).safeTransfer(msg.sender, total);
@@ -427,7 +418,11 @@ contract PandaCoinStake is
     /// @notice 查询用户锁定中和可提取的质押代币数量
     /// @return locked 锁定中的数量
     /// @return withdrawable 已解锁可提取的数量
-    function withdrawAmount(uint256 poolId, address userAddr) public view returns (uint256 locked, uint256 withdrawable) {
+    function withdrawAmount(uint256 poolId, address userAddr)
+        public
+        view
+        returns (uint256 locked, uint256 withdrawable)
+    {
         User storage user = _s().users[poolId][userAddr];
         uint256 len = user.requests.length;
 
