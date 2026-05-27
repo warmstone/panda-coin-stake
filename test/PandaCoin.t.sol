@@ -8,6 +8,6 @@ contract PandaCoinTest is Test {
     PandaCoin public pandaCoin;
 
     function setUp() public {
-        pandaCoin = new PandaCoin(1_000_000);
+        pandaCoin = new PandaCoin(1_000_000 ether);
     }
 }

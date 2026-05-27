@@ -19,7 +19,7 @@ contract PandaCoinStakeTest is Test {
     uint256 constant LOCK_BLOCKS = 100;
 
     function setUp() public virtual {
-        pandaCoin = new PandaCoin(INIT_SUPPLY / 1 ether);
+        pandaCoin = new PandaCoin(INIT_SUPPLY);
 
         // 通过 UUPS 代理部署质押合约
         PandaCoinStake impl = new PandaCoinStake();

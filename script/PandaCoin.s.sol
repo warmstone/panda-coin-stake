@@ -12,7 +12,7 @@ contract PandaCoinScript is Script {
     function run() public {
         vm.startBroadcast();
 
-        pandaCoin = new PandaCoin(1_000_000);
+        pandaCoin = new PandaCoin(1_000_000 ether);
 
         vm.stopBroadcast();
     }

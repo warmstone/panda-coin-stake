@@ -6,7 +6,7 @@ import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 
 contract PandaCoin is ERC20, Ownable {
     constructor(uint256 initSupply) ERC20("PandaCoin", "PDC") Ownable(msg.sender) {
-        _mint(msg.sender, initSupply * 10 ** decimals());
+        _mint(msg.sender, initSupply);
     }
 
     function mint(address to, uint256 amount) external onlyOwner {

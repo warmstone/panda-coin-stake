@@ -6,6 +6,7 @@ import {AccessControlUpgradeable} from "@openzeppelin/contracts-upgradeable/acce
 import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
 // PandaCoin mint 所需的最小接口
 interface IPandaCoinMint {
@@ -18,6 +19,8 @@ contract PandaCoinStake is
     UUPSUpgradeable,
     PausableUpgradeable
 {
+    using SafeERC20 for IERC20;
+
     // ============================
     //         类型定义
     // ============================
@@ -275,7 +278,7 @@ contract PandaCoinStake is
             (bool ok, ) = payable(msg.sender).call{value: total}("");
             require(ok, "ETH transfer failed");
         } else {
-            require(IERC20(pool.stTokenAddress).transfer(msg.sender, total), "transfer failed");
+            IERC20(pool.stTokenAddress).safeTransfer(msg.sender, total);
         }
     }
 
@@ -319,10 +322,7 @@ contract PandaCoinStake is
             require(pool.stTokenAddress == address(0), "pool does not accept ETH");
         } else {
             require(pool.stTokenAddress != address(0), "use stakeETH() for ETH pool");
-            require(
-                IERC20(pool.stTokenAddress).transferFrom(msg.sender, address(this), amount),
-                "transferFrom failed"
-            );
+            IERC20(pool.stTokenAddress).safeTransferFrom(msg.sender, address(this), amount);
         }
 
         _updatePool(poolId);
